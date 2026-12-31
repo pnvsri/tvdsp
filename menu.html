@@ -23,7 +23,8 @@
 
   Address options (all optional):
     ?rotate=90     0 | 90 | 180 | 270   (default 90 = vertical TV, top of TV on the left)
-    &theme=temple  newyear (default) | temple | temple-light | classic | light
+    &theme=poster  newyear (default) | poster | temple | temple-light | classic | light
+                   poster = your own artwork (menu-bg.jpg) with live items in its empty middle
                    (or set it once in menu-config.js:  var MENU_THEME = "temple";)
     &check=60      seconds between checks for changes (default 60)
 -->
@@ -60,6 +61,26 @@
   body.temple-light #footer { background:var(--accent); color:#fff6e5; }
   body.temple-light #stage { background:radial-gradient(ellipse at 50% 30%, var(--bg1) 0%, var(--bg2) 100%); }
 
+  /* ---------- Poster theme: your own artwork as the background, live items in the middle ---------- */
+  body.poster { --text:#5a0a0a; --mute:#7a2a1a; --accent:#5a0a0a; --gold:#c9962e; --line:rgba(90,10,10,.55); --sold:#c62828; }
+  body.poster #stage { background:#fdf3d6 center / 100% 100% no-repeat; font-family: Arial, Helvetica, sans-serif; }
+  body.poster #head, body.poster #footer, body.poster #frame { display:none !important; }
+  body.poster #page { inset:auto; padding:0; }
+  body.poster .section h2 { justify-content:center; color:#5a0a0a; letter-spacing:.06em; font-weight:800; margin-bottom:.7em; }
+  body.poster .section h2::before, body.poster .section h2::after { content:''; flex:1; height:2px; background:linear-gradient(90deg, transparent, var(--gold)); }
+  body.poster .section h2::after { background:linear-gradient(90deg, var(--gold), transparent); }
+  body.poster .section h2 span { background:linear-gradient(#fbe7a1, #e2b04a); border:2px solid #b8862b; padding:.25em 1.4em;
+         clip-path:polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%); font-size:1.15em; }
+  body.poster .item { margin:0 0 .55em; }
+  body.poster .row { font-size:1.5em; white-space:nowrap; }
+  body.poster .name { overflow:hidden; text-overflow:ellipsis; }
+  body.poster .name { font-weight:800; text-transform:uppercase; letter-spacing:.01em; }
+  body.poster .name::before { content:'\2022\00a0'; }
+  body.poster .price { color:#5a0a0a; font-weight:800; }
+  body.poster .dots { border-bottom:.18em dotted var(--line); transform:translateY(-.3em); }
+  body.poster .desc { display:inline; font-style:normal; font-size:.62em; color:var(--mute); font-weight:400; text-transform:none; margin-left:.4em; }
+  body.poster .note { color:#5a0a0a; border-color:var(--gold); background:rgba(255,236,170,.6); margin-left:1.3em; }
+
   html, body { margin:0; height:100%; overflow:hidden; cursor:none; background:#000; }
   #stage { position:fixed; top:50%; left:50%; transform-origin:50% 50%;
            background:radial-gradient(ellipse at 50% 0%, var(--bg1) 0%, var(--bg2) 75%); color:var(--text);
@@ -95,7 +116,7 @@
           color:var(--accent); border:1px solid var(--line); border-radius:999px; padding:.1em .7em; }
   .sold .name, .sold .price { text-decoration:line-through; opacity:.45; }
   .sold .desc { opacity:.45; }
-  .badge { font-family:system-ui, sans-serif; font-size:.6em; font-weight:700; letter-spacing:.1em; color:#fff;
+  .badge { white-space:nowrap; font-family:system-ui, sans-serif; font-size:.6em; font-weight:700; letter-spacing:.1em; color:#fff;
            background:var(--sold); border-radius:4px; padding:.15em .5em; transform:translateY(-.15em); }
   #footer { margin-top:1.2em; text-align:center; font-size:1.25em; color:var(--bg2); background:var(--accent);
             border-radius:12px; padding:.55em 1em; font-family:system-ui, sans-serif; font-weight:600; }
@@ -128,6 +149,15 @@
   var menuEl = document.getElementById('menu'), msg = document.getElementById('msg'), dot = document.getElementById('dot');
   var lastText = null;
   document.body.className = THEME;
+  var POSTER = THEME === 'poster';
+  if (POSTER) {
+    // Artwork and the empty area for the items, in % of the screen (set in menu-config.js if needed)
+    var img = (typeof POSTER_IMAGE !== 'undefined' && POSTER_IMAGE) || 'menu-bg.jpg';
+    var box = (typeof POSTER_BOX !== 'undefined' && POSTER_BOX) || { top: 33, left: 9, right: 9, bottom: 15 };
+    stage.style.backgroundImage = 'url("' + img + '")';
+    page.style.top = box.top + '%'; page.style.left = box.left + '%';
+    page.style.right = box.right + '%'; page.style.bottom = box.bottom + '%';
+  }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -180,6 +210,7 @@
   }
   var logoSrc = null;
   function setLogo(u) {
+    if (POSTER) return;   // the artwork already has the logo
     var src = u ? imageUrl(u) : 'logo.png';
     if (src === logoSrc) return;
     logoSrc = src;
@@ -197,9 +228,9 @@
     menuEl.innerHTML = d.sections.map(function (s) {
       return '<div class="section">' + (s.name ? '<h2><span>' + esc(s.name) + '</span></h2>' : '') + s.items.map(function (it) {
         return '<div class="item' + (it.sold ? ' sold' : '') + '"><div class="row">' +
-          '<span class="name">' + esc(it.name) + '</span>' + (it.sold ? '<span class="badge">SOLD OUT</span>' : '') +
+          '<span class="name">' + esc(it.name) + (POSTER && it.desc ? '<span class="desc">(' + esc(it.desc) + ')</span>' : '') + '</span>' + (it.sold ? '<span class="badge">SOLD OUT</span>' : '') +
           '<span class="dots"></span>' + (it.price ? '<span class="price">' + esc(it.price) + '</span>' : '') + '</div>' +
-          (it.desc ? '<div class="desc">' + esc(it.desc) + '</div>' : '') +
+          (!POSTER && it.desc ? '<div class="desc">' + esc(it.desc) + '</div>' : '') +
           (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + '</div>';
       }).join('') + '</div>';
     }).join('');
@@ -219,8 +250,15 @@
   // Make everything as large as possible while still fitting on one screen.
   // Long menus switch to two columns instead of shrinking to unreadable sizes.
   function overflows() {
-    return page.scrollHeight > page.clientHeight + 1 || menuEl.scrollHeight > menuEl.clientHeight + 1 ||
-           menuEl.scrollWidth > menuEl.clientWidth + 1;
+    if (page.scrollHeight > page.clientHeight + 1 || menuEl.scrollHeight > menuEl.clientHeight + 1 ||
+        menuEl.scrollWidth > menuEl.clientWidth + 1) return true;
+    var rows = menuEl.querySelectorAll('.row');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], need = 0;
+      for (var k = 0; k < r.children.length; k++) if (!/dots/.test(r.children[k].className)) need += r.children[k].scrollWidth;
+      if (need + 30 > r.clientWidth) return true;      // name + badge + price must fit with room for the dots
+    }
+    return false;
   }
   function shrinkFrom(size, min) {
     page.style.fontSize = size + 'px';
@@ -231,7 +269,7 @@
   function fit() {
     var w = parseFloat(stage.style.width) || window.innerWidth;
     menuEl.style.columnCount = 1;
-    var size = shrinkFrom(w / 26, w / 52);           // one column, readable sizes only
+    var size = POSTER ? shrinkFrom(w / 30, w / 70) : shrinkFrom(w / 26, w / 52);   // one column first
     if (overflows()) {
       menuEl.style.columnCount = 2; menuEl.style.columnGap = '6%';
       shrinkFrom(w / 34, w / 110);                    // two columns, shrink further only if needed
