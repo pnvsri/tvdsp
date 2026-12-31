@@ -1,1 +1,226 @@
-https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_N2Du-T1J0ZPLBAuOvC-YSM9BifMUoes9IsB8C9Ao1gr5eIUfD7URS8RXZ_OjEz-zjmrI/pub?gid=1104071285&single=true&output=csv
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Menu</title>
+<script>
+/* =====================  ONE-TIME SETUP  =====================
+   Paste your Google Sheet's "Publish to web" CSV link between the quotes.
+   (Google Sheets: File > Share > Publish to web > choose the menu tab > CSV > Publish)
+*/
+var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_N2Du-T1J0ZPLBAuOvC-YSM9BifMUoes9IsB8C9Ao1gr5eIUfD7URS8RXZ_OjEz-zjmrI/pub?gid=1104071285&single=true&output=csv";
+/* ============================================================ */
+</script>
+<!--
+  Live menu for a vertical TV, managed from a Google Sheet.
+
+  Sheet columns (row 1 = headers):  Section | Item | Price | Description | Status | Note
+    Status:  Available (or blank) | Sold out | Hidden
+    Special rows (put the word in the Section column, the text in Item):
+      TITLE     big heading at the top          e.g. "New Year Specials"
+      SUBTITLE  line under the heading          e.g. "Dec 31 · 6 PM – Midnight"
+      FOOTER    banner at the bottom            e.g. "Ask us about catering!"
+
+  Address options (all optional):
+    ?rotate=90     0 | 90 | 180 | 270   (default 90 = vertical TV, top of TV on the left)
+    &theme=newyear newyear (default) | classic | light
+    &check=60      seconds between checks for changes (default 60)
+-->
+<style>
+  :root { --bg1:#0b1026; --bg2:#000; --text:#f5f1e6; --mute:#b9b3a3; --accent:#e8c26a; --line:rgba(232,194,106,.35); --sold:#e05a4f; }
+  body.classic { --bg1:#1a1410; --bg2:#0d0a08; --text:#f4ece0; --mute:#bfae98; --accent:#d9a45b; --line:rgba(217,164,91,.35); }
+  body.light   { --bg1:#fbf6ec; --bg2:#efe4cf; --text:#2a2118; --mute:#6f6253; --accent:#a3341f; --line:rgba(163,52,31,.3); --sold:#b3261e; }
+  html, body { margin:0; height:100%; overflow:hidden; cursor:none; background:#000; }
+  #stage { position:fixed; top:50%; left:50%; transform-origin:50% 50%;
+           background:radial-gradient(ellipse at 50% 0%, var(--bg1) 0%, var(--bg2) 75%); color:var(--text);
+           font-family: Georgia, 'Times New Roman', serif; overflow:hidden; }
+  body.newyear #stage::before { content:''; position:absolute; inset:0; pointer-events:none; opacity:.55;
+    background-image:
+      radial-gradient(2px 2px at 8% 12%, #fff, transparent), radial-gradient(1.5px 1.5px at 23% 6%, var(--accent), transparent),
+      radial-gradient(2px 2px at 41% 15%, #fff, transparent), radial-gradient(1.5px 1.5px at 62% 4%, var(--accent), transparent),
+      radial-gradient(2px 2px at 78% 11%, #fff, transparent), radial-gradient(1.5px 1.5px at 92% 7%, var(--accent), transparent),
+      radial-gradient(1.5px 1.5px at 15% 92%, var(--accent), transparent), radial-gradient(2px 2px at 85% 95%, #fff, transparent); }
+  #page { position:absolute; inset:0; padding:4.5% 7% 4%; box-sizing:border-box; display:flex; flex-direction:column; }
+  #head { text-align:center; margin-bottom:2.2em; }
+  #title { font-size:3.1em; letter-spacing:.04em; color:var(--accent); margin:0; line-height:1.1; }
+  #subtitle { font-size:1.15em; color:var(--mute); margin-top:.45em; letter-spacing:.12em; text-transform:uppercase; font-family:system-ui, sans-serif; }
+  #rule { width:30%; height:2px; margin:1em auto 0; background:linear-gradient(90deg, transparent, var(--accent), transparent); }
+  #menu { flex:1; min-height:0; }
+  .section { margin:0 0 1.6em; }
+  .section h2 { font-size:1.35em; margin:0 0 .6em; color:var(--accent); font-family:system-ui, sans-serif;
+                letter-spacing:.22em; text-transform:uppercase; font-weight:600;
+                display:flex; align-items:center; gap:.6em; }
+  .section h2::after { content:''; flex:1; height:1px; background:var(--line); }
+  .item { margin:0 0 .85em; break-inside:avoid; -webkit-column-break-inside:avoid; }
+  .section h2 { break-after:avoid; -webkit-column-break-after:avoid; }
+  .row { display:flex; align-items:baseline; gap:.5em; font-size:1.35em; }
+  .name { font-weight:bold; }
+  .dots { flex:1; border-bottom:2px dotted var(--line); transform:translateY(-.25em); min-width:1em; }
+  .price { color:var(--accent); font-family:system-ui, sans-serif; font-weight:600; white-space:nowrap; }
+  .desc { color:var(--mute); font-size:.95em; margin-top:.15em; font-style:italic; }
+  .note { display:inline-block; margin-top:.3em; font-size:.85em; font-family:system-ui, sans-serif;
+          color:var(--accent); border:1px solid var(--line); border-radius:999px; padding:.1em .7em; }
+  .sold .name, .sold .price { text-decoration:line-through; opacity:.45; }
+  .sold .desc { opacity:.45; }
+  .badge { font-family:system-ui, sans-serif; font-size:.6em; font-weight:700; letter-spacing:.1em; color:#fff;
+           background:var(--sold); border-radius:4px; padding:.15em .5em; transform:translateY(-.15em); }
+  #footer { margin-top:1.2em; text-align:center; font-size:1.25em; color:var(--bg2); background:var(--accent);
+            border-radius:12px; padding:.55em 1em; font-family:system-ui, sans-serif; font-weight:600; }
+  #footer:empty { display:none; }
+  #msg { position:absolute; left:8%; right:8%; top:45%; text-align:center; color:var(--mute); font:1.4em system-ui, sans-serif; }
+  #dot { position:absolute; right:10px; bottom:10px; width:8px; height:8px; border-radius:50%; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="page">
+    <div id="head"><h1 id="title"></h1><div id="subtitle"></div><div id="rule"></div></div>
+    <div id="menu"></div>
+    <div id="footer"></div>
+  </div>
+  <div id="msg">Loading menu…</div>
+  <div id="dot"></div>
+</div>
+<script>
+(function () {
+  function param(n, d) { var m = new RegExp('[?&]' + n + '=([^&]*)').exec(location.search); return m ? decodeURIComponent(m[1]) : d; }
+  var ROTATE = parseInt(param('rotate', '90'), 10) || 0;
+  var THEME = param('theme', 'newyear');
+  var CHECK_MS = Math.max(20, parseInt(param('check', '60'), 10) || 60) * 1000;
+  var CSV = param('csv', SHEET_CSV_URL);   // ?csv= only used for testing
+  var RELOAD_MS = 6 * 60 * 60 * 1000;
+
+  var stage = document.getElementById('stage'), page = document.getElementById('page');
+  var menuEl = document.getElementById('menu'), msg = document.getElementById('msg'), dot = document.getElementById('dot');
+  var lastText = null;
+  document.body.className = THEME;
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---- CSV parser (handles quotes, commas and line breaks inside cells) ----
+  function parseCSV(text) {
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function build(rows) {
+    if (!rows.length) return null;
+    var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+    function col(name, fallback) { var i = head.indexOf(name); return i >= 0 ? i : fallback; }
+    var C = { section: col('section', 0), item: col('item', 1), price: col('price', 2), desc: col('description', 3), status: col('status', 4), note: col('note', 5) };
+    var data = { title: '', subtitle: '', footer: '', sections: [] }, bySection = {};
+    for (var r = 1; r < rows.length; r++) {
+      var x = rows[r]; function v(k) { return ((x[C[k]] || '') + '').trim(); }
+      var sec = v('section'), item = v('item');
+      if (!sec && !item) continue;
+      var key = sec.toUpperCase();
+      if (key === 'TITLE') { data.title = item; continue; }
+      if (key === 'SUBTITLE') { data.subtitle = item; continue; }
+      if (key === 'FOOTER') { data.footer = item; continue; }
+      var status = v('status').toLowerCase();
+      if (status.indexOf('hid') === 0 || !item) continue;
+      if (!bySection[sec]) { bySection[sec] = { name: sec, items: [] }; data.sections.push(bySection[sec]); }
+      bySection[sec].items.push({ name: item, price: v('price'), desc: v('desc'), note: v('note'), sold: status.indexOf('sold') === 0 });
+    }
+    return data;
+  }
+
+  function render(d) {
+    document.getElementById('title').textContent = d.title || 'Menu';
+    document.getElementById('subtitle').textContent = d.subtitle;
+    document.getElementById('footer').textContent = d.footer;
+    menuEl.innerHTML = d.sections.map(function (s) {
+      return '<div class="section">' + (s.name ? '<h2>' + esc(s.name) + '</h2>' : '') + s.items.map(function (it) {
+        return '<div class="item' + (it.sold ? ' sold' : '') + '"><div class="row">' +
+          '<span class="name">' + esc(it.name) + '</span>' + (it.sold ? '<span class="badge">SOLD OUT</span>' : '') +
+          '<span class="dots"></span>' + (it.price ? '<span class="price">' + esc(it.price) + '</span>' : '') + '</div>' +
+          (it.desc ? '<div class="desc">' + esc(it.desc) + '</div>' : '') +
+          (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    }).join('');
+    msg.textContent = d.sections.length ? '' : 'The menu is empty — add rows to the Google Sheet.';
+    fit();
+  }
+
+  function layout() {
+    var W = window.innerWidth, H = window.innerHeight, side = ROTATE % 180 !== 0;
+    var w = side ? H : W, h = side ? W : H;
+    stage.style.width = w + 'px'; stage.style.height = h + 'px';
+    var t = 'translate(-50%,-50%) rotate(' + ROTATE + 'deg)';
+    stage.style.webkitTransform = t; stage.style.transform = t;
+    fit();
+  }
+
+  // Make everything as large as possible while still fitting on one screen.
+  // Long menus switch to two columns instead of shrinking to unreadable sizes.
+  function overflows() {
+    return page.scrollHeight > page.clientHeight + 1 || menuEl.scrollHeight > menuEl.clientHeight + 1 ||
+           menuEl.scrollWidth > menuEl.clientWidth + 1;
+  }
+  function shrinkFrom(size, min) {
+    page.style.fontSize = size + 'px';
+    var guard = 0;
+    while (overflows() && size > min && guard++ < 120) { size *= 0.96; page.style.fontSize = size + 'px'; }
+    return size;
+  }
+  function fit() {
+    var w = parseFloat(stage.style.width) || window.innerWidth;
+    menuEl.style.columnCount = 1;
+    var size = shrinkFrom(w / 26, w / 52);           // one column, readable sizes only
+    if (overflows()) {
+      menuEl.style.columnCount = 2; menuEl.style.columnGap = '6%';
+      shrinkFrom(w / 34, w / 110);                    // two columns, shrink further only if needed
+    }
+  }
+
+  function check() {
+    if (!CSV || CSV.indexOf('PASTE-') === 0) { msg.textContent = 'Setup needed: paste your Google Sheet CSV link into menu.html.'; return; }
+    var x = new XMLHttpRequest();
+    x.open('GET', CSV + (CSV.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), true);
+    x.timeout = 30000;
+    x.onload = function () {
+      if (x.status !== 200) { problem(); return; }
+      dot.style.background = 'transparent';
+      if (x.responseText === lastText) return;     // nothing changed
+      var data = build(parseCSV(x.responseText));
+      if (!data) { problem(); return; }
+      lastText = x.responseText;
+      try { localStorage.setItem('liveMenuCSV', lastText); } catch (e) {}
+      render(data);
+    };
+    x.onerror = x.ontimeout = problem;
+    x.send();
+  }
+
+  function problem() {
+    dot.style.background = '#c0392b';   // tiny red dot = couldn't reach the sheet; last menu stays up
+    if (lastText === null) {
+      var saved = null; try { saved = localStorage.getItem('liveMenuCSV'); } catch (e) {}
+      if (saved) { lastText = saved; render(build(parseCSV(saved))); }
+      else msg.textContent = 'Can\u2019t reach the menu sheet — retrying…';
+    }
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  check();
+  setInterval(check, CHECK_MS);
+  setTimeout(function () { location.reload(); }, RELOAD_MS);
+})();
+</script>
+</body>
+</html>
