@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Menu</title>
+<meta name="robots" content="noindex, nofollow">
 <!-- Your Google Sheet link lives in menu-config.js (same folder), so this page can be
      replaced with newer versions without pasting the link again. -->
 <script>var SHEET_CSV_URL = "PASTE-YOUR-PUBLISHED-CSV-LINK-HERE";</script>
@@ -22,13 +23,43 @@
 
   Address options (all optional):
     ?rotate=90     0 | 90 | 180 | 270   (default 90 = vertical TV, top of TV on the left)
-    &theme=newyear newyear (default) | classic | light
+    &theme=temple  newyear (default) | temple | temple-light | classic | light
+                   (or set it once in menu-config.js:  var MENU_THEME = "temple";)
     &check=60      seconds between checks for changes (default 60)
 -->
 <style>
   :root { --bg1:#0b1026; --bg2:#000; --text:#f5f1e6; --mute:#b9b3a3; --accent:#e8c26a; --line:rgba(232,194,106,.35); --sold:#e05a4f; }
   body.classic { --bg1:#1a1410; --bg2:#0d0a08; --text:#f4ece0; --mute:#bfae98; --accent:#d9a45b; --line:rgba(217,164,91,.35); }
   body.light   { --bg1:#fbf6ec; --bg2:#efe4cf; --text:#2a2118; --mute:#6f6253; --accent:#a3341f; --line:rgba(163,52,31,.3); --sold:#b3261e; }
+  /* ---------- Temple themes ---------- */
+  body.temple       { --bg1:#7a1a1f; --bg2:#2b0507; --text:#fff3da; --mute:#f1d3a4; --accent:#f6b03c; --gold:#e2b857; --line:rgba(226,184,87,.45); --sold:#ff6b57; --band:#f39a1e; --band2:#ffcf4a; }
+  body.temple-light { --bg1:#fffaf0; --bg2:#f6e3bf; --text:#4a0d10; --mute:#7c4a2a; --accent:#a3161c; --gold:#b8862b; --line:rgba(163,22,28,.3); --sold:#c62828; --band:#f39a1e; --band2:#e85d04; }
+  body.temple #stage, body.temple-light #stage { font-family: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; }
+  /* marigold garland along the top and bottom edges */
+  body.temple #stage::before, body.temple-light #stage::before { content:''; position:absolute; left:0; right:0; top:0; height:2.2%; pointer-events:none; z-index:1;
+    background: radial-gradient(circle at 50% 35%, var(--band2) 0 34%, var(--band) 36% 58%, transparent 60%) 0 0 / 3.2% 100% repeat-x; }
+  body.temple #stage::after, body.temple-light #stage::after { content:''; position:absolute; left:0; right:0; bottom:0; height:2.2%; pointer-events:none; z-index:1;
+    background: radial-gradient(circle at 50% 65%, var(--band2) 0 34%, var(--band) 36% 58%, transparent 60%) 0 0 / 3.2% 100% repeat-x; }
+  /* gold double frame */
+  body.temple #page, body.temple-light #page { padding:7% 9% 6.5%; }
+  body.temple #frame, body.temple-light #frame { display:block; }
+  #frame { display:none; position:absolute; inset:3.2% 3.5%; border:.35em double var(--gold); border-radius:1.2em; pointer-events:none; }
+  #frame::before, #frame::after { content:'❖'; position:absolute; left:50%; transform:translate(-50%,-50%); color:var(--gold); font-size:1.6em; background:var(--bg2); padding:0 .4em; line-height:1; }
+  #frame::before { top:0; background:transparent; text-shadow:0 0 .4em var(--bg1); }
+  #frame::after { top:100%; background:transparent; text-shadow:0 0 .4em var(--bg2); }
+  body.temple #title, body.temple-light #title { color:var(--accent); letter-spacing:.06em; }
+  body.temple #rule, body.temple-light #rule { width:46%; height:auto; background:none; color:var(--gold); font-size:1.1em; letter-spacing:.5em; }
+  body.temple #rule::before, body.temple-light #rule::before { content:'◆ ❖ ◆'; }
+  body.temple .section h2, body.temple-light .section h2 { justify-content:center; color:var(--accent); }
+  body.temple .section h2::before, body.temple-light .section h2::before { content:''; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--gold)); }
+  body.temple .section h2::after, body.temple-light .section h2::after { background:linear-gradient(90deg, var(--gold), transparent); }
+  body.temple .section h2 span::before, body.temple-light .section h2 span::before { content:'❀ '; color:var(--gold); }
+  body.temple .section h2 span::after, body.temple-light .section h2 span::after { content:' ❀'; color:var(--gold); }
+  body.temple .dots, body.temple-light .dots { border-bottom-color:var(--line); }
+  body.temple #footer { background:linear-gradient(90deg, var(--band), var(--band2), var(--band)); color:#3a0608; }
+  body.temple-light #footer { background:var(--accent); color:#fff6e5; }
+  body.temple-light #stage { background:radial-gradient(ellipse at 50% 30%, var(--bg1) 0%, var(--bg2) 100%); }
+
   html, body { margin:0; height:100%; overflow:hidden; cursor:none; background:#000; }
   #stage { position:fixed; top:50%; left:50%; transform-origin:50% 50%;
            background:radial-gradient(ellipse at 50% 0%, var(--bg1) 0%, var(--bg2) 75%); color:var(--text);
@@ -75,6 +106,7 @@
 </head>
 <body>
 <div id="stage">
+  <div id="frame"></div>
   <div id="page">
     <div id="head"><img id="logo" alt=""><h1 id="title"></h1><div id="subtitle"></div><div id="rule"></div></div>
     <div id="menu"></div>
@@ -87,7 +119,7 @@
 (function () {
   function param(n, d) { var m = new RegExp('[?&]' + n + '=([^&]*)').exec(location.search); return m ? decodeURIComponent(m[1]) : d; }
   var ROTATE = parseInt(param('rotate', '90'), 10) || 0;
-  var THEME = param('theme', 'newyear');
+  var THEME = param('theme', (typeof MENU_THEME !== 'undefined' && MENU_THEME) || 'newyear');
   var CHECK_MS = Math.max(20, parseInt(param('check', '60'), 10) || 60) * 1000;
   var CSV = param('csv', SHEET_CSV_URL);   // ?csv= only used for testing
   var RELOAD_MS = 6 * 60 * 60 * 1000;
@@ -163,7 +195,7 @@
     document.getElementById('subtitle').textContent = d.subtitle;
     document.getElementById('footer').textContent = d.footer;
     menuEl.innerHTML = d.sections.map(function (s) {
-      return '<div class="section">' + (s.name ? '<h2>' + esc(s.name) + '</h2>' : '') + s.items.map(function (it) {
+      return '<div class="section">' + (s.name ? '<h2><span>' + esc(s.name) + '</span></h2>' : '') + s.items.map(function (it) {
         return '<div class="item' + (it.sold ? ' sold' : '') + '"><div class="row">' +
           '<span class="name">' + esc(it.name) + '</span>' + (it.sold ? '<span class="badge">SOLD OUT</span>' : '') +
           '<span class="dots"></span>' + (it.price ? '<span class="price">' + esc(it.price) + '</span>' : '') + '</div>' +
@@ -207,7 +239,7 @@
   }
 
   function check() {
-    if (!CSV || CSV.indexOf('PASTE-') === 0) { msg.textContent = 'Setup needed: paste your Google Sheet CSV link into menu.html.'; return; }
+    if (!CSV || CSV.indexOf('PASTE-') === 0) { msg.textContent = 'Setup needed: paste your Google Sheet CSV link into menu-config.js (or menu-config.js is missing).'; return; }
     var x = new XMLHttpRequest();
     x.open('GET', CSV + (CSV.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), true);
     x.timeout = 30000;
