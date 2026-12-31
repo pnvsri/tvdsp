@@ -4,14 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Menu</title>
-<script>
-/* =====================  ONE-TIME SETUP  =====================
-   Paste your Google Sheet's "Publish to web" CSV link between the quotes.
-   (Google Sheets: File > Share > Publish to web > choose the menu tab > CSV > Publish)
-*/
-var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_N2Du-T1J0ZPLBAuOvC-YSM9BifMUoes9IsB8C9Ao1gr5eIUfD7URS8RXZ_OjEz-zjmrI/pub?gid=1104071285&single=true&output=csv";
-/* ============================================================ */
-</script>
+<!-- Your Google Sheet link lives in menu-config.js (same folder), so this page can be
+     replaced with newer versions without pasting the link again. -->
+<script>var SHEET_CSV_URL = "PASTE-YOUR-PUBLISHED-CSV-LINK-HERE";</script>
+<script src="menu-config.js"></script>
 <!--
   Live menu for a vertical TV, managed from a Google Sheet.
 
@@ -21,6 +17,8 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
       TITLE     big heading at the top          e.g. "New Year Specials"
       SUBTITLE  line under the heading          e.g. "Dec 31 · 6 PM – Midnight"
       FOOTER    banner at the bottom            e.g. "Ask us about catering!"
+      LOGO      logo top-left: a link to an image (optional). Without a LOGO row the page
+                uses logo.png from the same GitHub folder, if there is one.
 
   Address options (all optional):
     ?rotate=90     0 | 90 | 180 | 270   (default 90 = vertical TV, top of TV on the left)
@@ -42,7 +40,10 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
       radial-gradient(2px 2px at 78% 11%, #fff, transparent), radial-gradient(1.5px 1.5px at 92% 7%, var(--accent), transparent),
       radial-gradient(1.5px 1.5px at 15% 92%, var(--accent), transparent), radial-gradient(2px 2px at 85% 95%, #fff, transparent); }
   #page { position:absolute; inset:0; padding:4.5% 7% 4%; box-sizing:border-box; display:flex; flex-direction:column; }
-  #head { text-align:center; margin-bottom:2.2em; }
+  #head { text-align:center; margin-bottom:2.2em; position:relative; min-height:5.5em; }
+  #head.has-logo { padding:0 24%; }
+  #logo { position:absolute; left:0; top:0; height:6em; max-width:23%; object-fit:contain; object-position:left top; display:none; }
+  #head.has-logo #logo { display:block; }
   #title { font-size:3.1em; letter-spacing:.04em; color:var(--accent); margin:0; line-height:1.1; }
   #subtitle { font-size:1.15em; color:var(--mute); margin-top:.45em; letter-spacing:.12em; text-transform:uppercase; font-family:system-ui, sans-serif; }
   #rule { width:30%; height:2px; margin:1em auto 0; background:linear-gradient(90deg, transparent, var(--accent), transparent); }
@@ -75,7 +76,7 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
 <body>
 <div id="stage">
   <div id="page">
-    <div id="head"><h1 id="title"></h1><div id="subtitle"></div><div id="rule"></div></div>
+    <div id="head"><img id="logo" alt=""><h1 id="title"></h1><div id="subtitle"></div><div id="rule"></div></div>
     <div id="menu"></div>
     <div id="footer"></div>
   </div>
@@ -122,7 +123,7 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
     var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
     function col(name, fallback) { var i = head.indexOf(name); return i >= 0 ? i : fallback; }
     var C = { section: col('section', 0), item: col('item', 1), price: col('price', 2), desc: col('description', 3), status: col('status', 4), note: col('note', 5) };
-    var data = { title: '', subtitle: '', footer: '', sections: [] }, bySection = {};
+    var data = { title: '', subtitle: '', footer: '', logo: '', sections: [] }, bySection = {};
     for (var r = 1; r < rows.length; r++) {
       var x = rows[r]; function v(k) { return ((x[C[k]] || '') + '').trim(); }
       var sec = v('section'), item = v('item');
@@ -131,6 +132,7 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
       if (key === 'TITLE') { data.title = item; continue; }
       if (key === 'SUBTITLE') { data.subtitle = item; continue; }
       if (key === 'FOOTER') { data.footer = item; continue; }
+      if (key === 'LOGO') { data.logo = item; continue; }
       var status = v('status').toLowerCase();
       if (status.indexOf('hid') === 0 || !item) continue;
       if (!bySection[sec]) { bySection[sec] = { name: sec, items: [] }; data.sections.push(bySection[sec]); }
@@ -139,7 +141,24 @@ var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQPA4Aq1qs_
     return data;
   }
 
+  // Google Drive share links -> direct image link (the file must be shared "Anyone with the link")
+  function imageUrl(u) {
+    var m = /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([A-Za-z0-9_-]+)/.exec(u || '');
+    return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1000' : u;
+  }
+  var logoSrc = null;
+  function setLogo(u) {
+    var src = u ? imageUrl(u) : 'logo.png';
+    if (src === logoSrc) return;
+    logoSrc = src;
+    var head = document.getElementById('head'), logo = document.getElementById('logo');
+    logo.onload = function () { head.className = 'has-logo'; fit(); };
+    logo.onerror = function () { head.className = ''; fit(); };
+    logo.src = src;
+  }
+
   function render(d) {
+    setLogo(d.logo);
     document.getElementById('title').textContent = d.title || 'Menu';
     document.getElementById('subtitle').textContent = d.subtitle;
     document.getElementById('footer').textContent = d.footer;
