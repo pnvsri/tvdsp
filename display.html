@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<!--
+  TV Control Center — menu display page
+  Host this file on any static website (e.g. GitHub Pages) and open it in the
+  TV's browser using the link the control panel gives you:
+     display.html?api=<public script URL>&key=<display key>
+  It asks the script every minute which image to show, its rotation and fit,
+  and keeps showing the last image if the internet drops.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  #stage { position: fixed; top: 50%; left: 50%; transform-origin: 50% 50%; }
+  #img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+         color: #777; font: 24px system-ui, sans-serif; text-align: center; }
+  #dot { position: fixed; right: 6px; bottom: 6px; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+</style>
+</head>
+<body>
+<div id="stage"><img id="img" alt=""></div>
+<div id="msg">Loading menu…</div>
+<div id="dot"></div>
+<script>
+(function () {
+  var POLL_MS = 60000;                  // check for changes every minute
+  var RELOAD_MS = 6 * 60 * 60 * 1000;   // full reload every 6 hours (keeps the TV browser healthy)
+
+  function param(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  var API = param('api'), KEY = param('key');
+  var img = document.getElementById('img'), stage = document.getElementById('stage');
+  var msg = document.getElementById('msg'), dot = document.getElementById('dot');
+  var state = { rotation: 0, fit: 'contain', bg: '#000000', version: '' };
+  var currentVersion = '', shownName = '';
+
+  if (!API || !KEY) { msg.textContent = 'This link is missing its api= or key= part. Copy it again from the control panel.'; return; }
+
+  function get(url, ok, fail) {
+    var x = new XMLHttpRequest();
+    x.open('GET', url, true);
+    x.timeout = 45000;
+    x.onload = function () {
+      if (x.status !== 200) { fail('HTTP ' + x.status); return; }
+      try { ok(JSON.parse(x.responseText)); } catch (e) { fail('Bad response'); }
+    };
+    x.onerror = function () { fail('Network'); };
+    x.ontimeout = function () { fail('Timeout'); };
+    x.send();
+  }
+
+  function layout() {
+    var W = window.innerWidth, H = window.innerHeight;
+    var sideways = state.rotation % 180 !== 0;
+    stage.style.width = (sideways ? H : W) + 'px';
+    stage.style.height = (sideways ? W : H) + 'px';
+    var t = 'translate(-50%,-50%) rotate(' + state.rotation + 'deg)';
+    stage.style.webkitTransform = t; stage.style.transform = t;
+    img.style.objectFit = state.fit === 'cover' ? 'cover' : (state.fit === 'fill' ? 'fill' : 'contain');
+    document.body.style.background = state.bg || '#000';
+  }
+
+  function trouble(why) {
+    dot.style.background = '#a33';   // tiny red dot: last check failed, still showing the last image
+    if (!currentVersion) msg.textContent = 'Waiting for menu… (' + why + ')';
+  }
+
+  function loadImage(version) {
+    get(API + (API.indexOf('?') >= 0 ? '&' : '?') + 'display=' + encodeURIComponent(KEY) + '&op=image', function (im) {
+      if (im.error) { trouble(im.error); return; }
+      img.onload = function () { msg.textContent = ''; };
+      img.src = 'data:' + im.mime + ';base64,' + im.data;
+      currentVersion = version; shownName = im.name || '';
+    }, trouble);
+  }
+
+  function poll() {
+    var url = API + (API.indexOf('?') >= 0 ? '&' : '?') + 'display=' + encodeURIComponent(KEY) +
+      '&w=' + window.innerWidth + '&h=' + window.innerHeight + '&shown=' + encodeURIComponent(shownName);
+    get(url, function (st) {
+      if (st.error) { trouble(st.error); return; }
+      dot.style.background = 'transparent';
+      state = st; layout();
+      if (!st.version) { img.removeAttribute('src'); currentVersion = ''; msg.textContent = 'No image chosen yet — pick one in the control panel.'; return; }
+      if (st.version !== currentVersion) loadImage(st.version);
+    }, trouble);
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  poll();
+  setInterval(poll, POLL_MS);
+  setTimeout(function () { location.reload(); }, RELOAD_MS);
+})();
+</script>
+</body>
+</html>
