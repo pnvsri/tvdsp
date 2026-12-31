@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Display</title>
+<!--
+  Standalone TV display for a GitHub Pages repo.
+  Shows every image in the repo's "images" folder (one = still picture,
+  several = slideshow), rotated for a vertical TV. Checks for new or removed
+  images every few minutes. No accounts, no scripts, nothing else to run.
+
+  Options (add to the address, all optional):
+    ?rotate=90     0 | 90 | 180 | 270   (default 90 = vertical TV, top of TV on the left)
+    &seconds=10    seconds per image in a slideshow (default 10)
+    &fit=contain   contain = whole image (default) | cover = fill screen, crop edges
+    &folder=images which folder in the repo to show (default images)
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  #stage { position: fixed; top: 50%; left: 50%; transform-origin: 50% 50%; }
+  .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+         opacity: 0; transition: opacity 1.2s ease; }
+  .pic.show { opacity: 1; }
+  #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+         color: #888; font: 26px system-ui, sans-serif; text-align: center; max-width: 80%; }
+</style>
+</head>
+<body>
+<div id="stage"><img class="pic" id="a" alt=""><img class="pic" id="b" alt=""></div>
+<div id="msg">Loading…</div>
+<script>
+(function () {
+  function param(n, d) {
+    var m = new RegExp('[?&]' + n + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : d;
+  }
+  var ROTATE = parseInt(param('rotate', '90'), 10) || 0;
+  var SECONDS = Math.max(3, parseInt(param('seconds', '10'), 10) || 10);
+  var FIT = param('fit', 'contain');
+  var FOLDER = param('folder', 'images');
+  var OWNER = param('owner', location.hostname.split('.')[0]);
+  var REPO = param('repo', location.pathname.split('/')[1] || '');
+  var LIST_URL = param('list', 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + FOLDER);
+  var CHECK_MS = 5 * 60 * 1000;           // look for new/removed images every 5 min
+  var RELOAD_MS = 6 * 60 * 60 * 1000;     // full page reload every 6 h keeps the TV browser fresh
+
+  var stage = document.getElementById('stage'), msg = document.getElementById('msg');
+  var imgs = [document.getElementById('a'), document.getElementById('b')];
+  var front = 0, list = [], index = -1, timer = null;
+
+  function layout() {
+    var W = window.innerWidth, H = window.innerHeight, side = ROTATE % 180 !== 0;
+    stage.style.width = (side ? H : W) + 'px';
+    stage.style.height = (side ? W : H) + 'px';
+    var t = 'translate(-50%,-50%) rotate(' + ROTATE + 'deg)';
+    stage.style.webkitTransform = t; stage.style.transform = t;
+    imgs[0].style.objectFit = imgs[1].style.objectFit = (FIT === 'cover' ? 'cover' : 'contain');
+  }
+
+  function show(i) {
+    if (!list.length) return;
+    index = i % list.length;
+    var back = imgs[1 - front];
+    back.onload = function () {
+      back.className = 'pic show';
+      imgs[front].className = 'pic';
+      front = 1 - front;
+      msg.textContent = '';
+    };
+    back.src = list[index].url;
+  }
+
+  function next() { show(index + 1); }
+
+  function restartSlideshow() {
+    clearInterval(timer);
+    if (list.length > 1) timer = setInterval(next, SECONDS * 1000);
+  }
+
+  function check() {
+    var x = new XMLHttpRequest();
+    x.open('GET', LIST_URL + (LIST_URL.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), true);
+    x.onload = function () {
+      if (x.status !== 200) { if (!list.length) msg.textContent = 'Could not read the "' + FOLDER + '" folder (' + x.status + ').'; return; }
+      var items;
+      try { items = JSON.parse(x.responseText); } catch (e) { return; }
+      var fresh = [];
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.type === 'file' && /\.(jpe?g|png|gif|webp)$/i.test(it.name)) {
+          // sha changes whenever the file is replaced, so the TV fetches the new version
+          fresh.push({ name: it.name, url: it.download_url + '?v=' + it.sha });
+        }
+      }
+      fresh.sort(function (p, q) { return p.name.localeCompare(q.name); });
+      var same = fresh.length === list.length && fresh.every(function (f, k) { return f.url === list[k].url; });
+      if (same) return;
+      list = fresh;
+      if (!list.length) {
+        imgs[0].className = imgs[1].className = 'pic';
+        msg.textContent = 'No images yet — upload some to the "' + FOLDER + '" folder.';
+        clearInterval(timer);
+        return;
+      }
+      show(0);
+      restartSlideshow();
+    };
+    x.onerror = function () { if (!list.length) msg.textContent = 'No internet — retrying…'; };
+    x.send();
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  check();
+  setInterval(check, CHECK_MS);
+  setTimeout(function () { location.reload(); }, RELOAD_MS);
+})();
+</script>
+</body>
+</html>
